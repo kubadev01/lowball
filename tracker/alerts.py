@@ -1,17 +1,14 @@
 from tracker.checker import CheckResult
-from tracker.models import PriceInfo
 
 
 def format_price(amount: int, currency: str) -> str:
     return f"{amount // 100}.{amount % 100:02d} {currency}"
 
 
-def build_alerts(
-    names: dict[str, str], prices: dict[str, PriceInfo], result: CheckResult
-) -> list[str]:
+def build_alerts(names: dict[str, str], result: CheckResult) -> list[str]:
     alerts = []
     for app_id in dict.fromkeys(result.new_lows + result.below_target):
-        info = prices[app_id]
+        info = result.prices[app_id]
         reasons = []
         if app_id in result.new_lows:
             reasons.append("new minimum price")
