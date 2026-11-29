@@ -17,7 +17,7 @@ def test_new_low_alert():
     result = CheckResult(
         recorded=1, failed=[], new_lows=["001"], below_target=[], prices=prices
     )
-    alerts = build_alerts(names, prices, result)
+    alerts = build_alerts(names, result)
     assert len(alerts) == 1
     assert "example1" in alerts[0]
     assert "99.99 USD" in alerts[0]
@@ -30,7 +30,7 @@ def test_below_target_alert():
     result = CheckResult(
         recorded=1, failed=[], new_lows=[], below_target=["001"], prices=prices
     )
-    alerts = build_alerts(names, prices, result)
+    alerts = build_alerts(names, result)
     assert len(alerts) == 1
     assert "example1" in alerts[0]
     assert "99.99 USD" in alerts[0]
@@ -43,7 +43,7 @@ def test_game_in_both_lists_gets_one_alert():
     result = CheckResult(
         recorded=1, failed=[], new_lows=["001"], below_target=["001"], prices=prices
     )
-    alerts = build_alerts(names, prices, result)
+    alerts = build_alerts(names, result)
     assert len(alerts) == 1
     assert "example1" in alerts[0]
     assert "99.99 USD" in alerts[0]
@@ -57,4 +57,4 @@ def test_no_alerts_when_no_lows_or_targets():
     result = CheckResult(
         recorded=1, failed=[], new_lows=[], below_target=[], prices=prices
     )
-    assert build_alerts(names, prices, result) == []
+    assert build_alerts(names, result) == []
