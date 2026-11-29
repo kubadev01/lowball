@@ -197,3 +197,22 @@ def test_price_back_above_target_is_not_reported(tmp_path):
     assert result.new_lows == []
     assert result.below_target == []
     assert db.lowest_price(conn, "001") == 9999
+
+
+def test_check_result_contains_fetched_prices(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "001", "example1")
+    db.add_game(conn, "003", "example3")
+    db.add_game(conn, "404", "example4")
+    db.add_game(conn, "500", "example5")
+    fake_store = FakeStore()
+    result = checker.check_prices(conn, fake_store, datetime(2026, 11, 29, tzinfo=UTC))
+    assert result.recorded == 1
+    assert result.failed == ["404", "500"]
+    assert result.new_lows == []
+    assert result.below_target == []
+    assert result.prices == {
+        "001": PriceInfo(
+            final=11999, initial=11999, discount_percent=0, currency="USD"
+        ),
+    }
