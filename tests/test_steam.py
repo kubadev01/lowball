@@ -6,8 +6,10 @@ from tracker.stores import steam
 from tracker.stores.base import ProductNotFoundError, Store
 
 
-def fake_get(status_code, json_body):
+def fake_get(status_code, json_body, captured=None):
     def _get(url, params, timeout):
+        if captured is not None:
+            captured.update(params)
         request = httpx.Request("GET", url, params=params)
         return httpx.Response(status_code, json=json_body, request=request)
 
@@ -94,3 +96,64 @@ def test_unknown_game_is_product_not_found(monkeypatch):
 
     with pytest.raises(ProductNotFoundError):
         store.fetch_price("123")
+
+
+def test_fetch_name_returns_game_name(monkeypatch):
+    body = {
+        "1200": {"success": True, "data": {"type": "game", "name": "Red Orchestra"}}
+    }
+
+    store = steam.SteamStore()
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body))
+    name = store.fetch_name("1200")
+    assert name == "Red Orchestra"
+
+
+def test_fetch_name_works_for_free_game(monkeypatch):
+    body = {
+        "120": {
+            "success": True,
+            "data": {"type": "game", "name": "Devil", "is_free": True},
+        }
+    }
+
+    store = steam.SteamStore()
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body))
+    name = store.fetch_name("120")
+    assert name == "Devil"
+
+
+def test_fetch_name_asks_for_basic_filter(monkeypatch):
+    body = {
+        "120": {
+            "success": True,
+            "data": {"type": "game", "name": "Devil", "is_free": True},
+        }
+    }
+    captured = {}
+
+    store = steam.SteamStore()
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body, captured))
+    store.fetch_name("120")
+    assert captured["filters"] == "basic"
+    assert captured["appids"] == "120"
+
+
+def test_fetch_name_unknown_game_raises(monkeypatch):
+    body = {"001": {"success": False}}
+
+    store = steam.SteamStore()
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body))
+
+    with pytest.raises(ProductNotFoundError):
+        store.fetch_name("001")
+
+
+def test_fetch_name_server_error_raises(monkeypatch):
+    body = {}
+
+    store = steam.SteamStore()
+    monkeypatch.setattr(steam.httpx, "get", fake_get(500, body))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        store.fetch_name("123")

@@ -11,7 +11,9 @@ class GameNotFoundError(ProductNotFoundError):
 
 
 class SteamStore(Store):
-    """Steam store class object with fetch_prices method using steam API."""
+    """Fetch prices and names of Steam games
+    from the public appdetails API.
+    """
 
     def fetch_price(self, product_id: str) -> PriceInfo | None:
         response = httpx.get(
@@ -38,12 +40,26 @@ class SteamStore(Store):
             currency=overview["currency"],
         )
 
+    def fetch_name(self, product_id: str) -> str:
+        response = httpx.get(
+            APPDETAILS_URL,
+            params={"appids": product_id, "cc": "pl", "filters": "basic"},
+            timeout=10.0,
+        )
+
+        response.raise_for_status()
+        product = response.json()[product_id]
+        if not product["success"]:
+            raise GameNotFoundError(product_id)
+
+        return product["data"]["name"]
+
 
 if __name__ == "__main__":
     store = SteamStore()
     for app_id in ["1091500", "570", "1"]:
         try:
-            print(app_id, store.fetch_price(app_id))
+            print(app_id, store.fetch_name(app_id), store.fetch_price(app_id))
         except httpx.HTTPError as error:
             print(f"{app_id}: network error ({error})")
         except GameNotFoundError:

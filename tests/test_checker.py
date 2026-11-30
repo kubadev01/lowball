@@ -21,6 +21,9 @@ class FakeStore(Store):
             raise httpx.ConnectError("boom")
         return prices[product_id]
 
+    def fetch_name(self, product_id: str) -> str:
+        return f"Game: {product_id}"
+
 
 def test_records_price_for_each_paid_game(tmp_path):
     conn = db.connect(tmp_path / "test.db")
