@@ -17,3 +17,10 @@ class Store(ABC):
 
         This method raises ProductNotFoundError if the product wasn't found.
         """
+
+    @abstractmethod
+    def fetch_name(self, product_id: str) -> str:
+        """Fetch the name of the product.
+
+        This method raises ProductNotFoundError if the product wasn't found.
+        """
