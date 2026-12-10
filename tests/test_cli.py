@@ -3,10 +3,22 @@ from importlib.metadata import version as get_version
 import typer
 from typer.testing import CliRunner
 
-from tracker import db
+from tracker import cli, db
 from tracker.cli import app, database_path
+from tracker.models import PriceInfo
+from tracker.stores.base import ProductNotFoundError, Store
 
 runner = CliRunner()
+
+
+class FakeStore(Store):
+    def fetch_price(self, product_id: str) -> PriceInfo | None:
+        return None
+
+    def fetch_name(self, product_id: str) -> str:
+        if product_id == "3058630":
+            return "Assetto Corsa EVO"
+        raise ProductNotFoundError(product_id)
 
 
 def test_version_prints_package_version():
@@ -54,3 +66,58 @@ def test_database_path_defaults_to_app_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(typer, "get_app_dir", lambda _: tmp_path)
     result = database_path()
     assert result == tmp_path / "lowball.db"
+
+
+def test_add_saves_game(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    result = runner.invoke(
+        app, ["add", "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/"]
+    )
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+    assert result.exit_code == 0
+    assert "Assetto Corsa EVO" in result.stdout
+    assert ("3058630", "Assetto Corsa EVO") in games
+
+
+def test_add_rejects_unsupported_url(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    result = runner.invoke(app, ["add", "https://www.gog.com/..."])
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+    assert result.exit_code == 1
+    assert "The store is not currently supported" in result.output
+    assert len(games) == 0
+
+
+def test_add_unknown_game(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    result = runner.invoke(app, ["add", "https://store.steampowered.com/app/999"])
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+    assert result.exit_code == 1
+    assert "Game not found." in result.output
+    assert len(games) == 0
+
+
+def test_add_same_game_twice(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    runner.invoke(
+        app, ["add", "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/"]
+    )
+    result = runner.invoke(
+        app, ["add", "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/"]
+    )
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+    assert result.exit_code == 1
+    assert "The game is already being tracked." in result.output
+    assert len(games) == 1
