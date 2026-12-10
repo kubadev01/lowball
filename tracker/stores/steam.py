@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 import httpx
 
 from tracker.models import PriceInfo
@@ -6,8 +8,28 @@ from tracker.stores.base import ProductNotFoundError, Store
 APPDETAILS_URL = "https://store.steampowered.com/api/appdetails"
 
 
+class UnsupportedUrlError(ValueError):
+    """Raised when the url is not a valid link to a game on Steam."""
+
+
 class GameNotFoundError(ProductNotFoundError):
     """Steam has no game with the given app ID."""
+
+
+def parse_app_id(url: str) -> str:
+    """Return the app ID from the url or raise UnsupportedUrlError
+    if url can't be parsed correctly.
+    """
+    parsed = urlparse(url)
+    parts = parsed.path.split("/")
+    if (
+        parsed.netloc == "store.steampowered.com"
+        and len(parts) >= 3
+        and parts[1] == "app"
+        and parts[2].isdigit()
+    ):
+        return parts[2]
+    raise UnsupportedUrlError(url)
 
 
 class SteamStore(Store):

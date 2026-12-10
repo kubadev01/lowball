@@ -157,3 +157,34 @@ def test_fetch_name_server_error_raises(monkeypatch):
 
     with pytest.raises(httpx.HTTPStatusError):
         store.fetch_name("123")
+
+
+@pytest.mark.parametrize(
+    ["url", "expected"],
+    [
+        ("https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/", "3058630"),
+        ("https://store.steampowered.com/app/3058630", "3058630"),
+        (
+            "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO?l=polish",
+            "3058630",
+        ),
+    ],
+    ids=["with-name", "without-name", "with-query"],
+)
+def test_parse_app_id_returns_id(url, expected):
+    assert steam.parse_app_id(url) == expected
+
+
+@pytest.mark.parametrize(
+    ["url"],
+    [
+        ("https://www.gog.com/...",),
+        ("https://store.steampowered.com/bundle/123/",),
+        ("https://store.steampowered.com/app/abc/",),
+        ("https://store.steampowered.com",),
+    ],
+    ids=["other-domain", "bundle", "non-numeric", "homepage"],
+)
+def test_parse_app_id_rejects_invalid_url(url):
+    with pytest.raises(steam.UnsupportedUrlError):
+        steam.parse_app_id(url)
