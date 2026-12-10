@@ -6,7 +6,8 @@ from pathlib import Path
 
 import typer
 
-from tracker import db
+from tracker import db, price
+from tracker.alerts import format_price
 from tracker.stores import steam
 from tracker.stores.base import ProductNotFoundError, Store
 
@@ -59,8 +60,22 @@ def list_products() -> None:
 
 
 @app.command()
-def add(url: str) -> None:
+def add(
+    url: str,
+    target: str | None = typer.Option(
+        None, help="Alert when the price drops to this amount, e.g. 49.99."
+    ),
+) -> None:
     """Add the product to tracked products list."""
+    target_amount = None
+    if target is not None:
+        try:
+            target_amount = price.parse_price(target)
+        except ValueError:
+            raise typer.BadParameter(
+                message="Invalid price format.", param_hint="--target"
+            ) from None
+
     try:
         app_id = steam.parse_app_id(url)
         store = get_store()
@@ -74,17 +89,26 @@ def add(url: str) -> None:
         )
         raise typer.Exit(code=1) from None
 
+    db_path = database_path()
+    conn = db.connect(db_path)
+
     try:
-        db_path = database_path()
-        conn = db.connect(db_path)
         db.add_game(conn, app_id, name)
+        if target_amount is not None:
+            db.set_target_price(conn, app_id, target_amount)
     except sqlite3.IntegrityError:
         typer.echo("The game is already being tracked.", err=True)
         raise typer.Exit(code=1) from None
     finally:
         conn.close()
 
-    typer.echo(f"{name} was added to your list.")
+    announcement = f"{name} was added to your list"
+    if target_amount is not None:
+        announcement += f" with target price {format_price(target_amount, 'PLN')}."
+    else:
+        announcement += "."
+
+    typer.echo(announcement)
 
 
 @app.callback()

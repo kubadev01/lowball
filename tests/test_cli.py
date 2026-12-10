@@ -1,5 +1,6 @@
 from importlib.metadata import version as get_version
 
+import pytest
 import typer
 from typer.testing import CliRunner
 
@@ -121,3 +122,46 @@ def test_add_same_game_twice(monkeypatch, tmp_path):
     assert result.exit_code == 1
     assert "The game is already being tracked." in result.output
     assert len(games) == 1
+
+
+def test_add_with_target_saves_target(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    result = runner.invoke(
+        app,
+        [
+            "add",
+            "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/",
+            "--target",
+            "49.99",
+        ],
+    )
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    price = db.target_price(conn, "3058630")
+    conn.close()
+    assert result.exit_code == 0
+    assert ("3058630", "Assetto Corsa EVO") in games
+    assert price == 4999
+
+
+def test_add_with_invalid_target(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+    result = runner.invoke(
+        app,
+        [
+            "add",
+            "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/",
+            "--target",
+            "abc",
+        ],
+    )
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+    assert result.exit_code == 2
+    assert "Invalid price" in result.output
+    assert len(games) == 0
