@@ -1,13 +1,13 @@
 import os
 import sqlite3
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as get_version
 from pathlib import Path
 
 import typer
 
-from tracker import db, price
-from tracker.alerts import format_price
+from tracker import alerts, checker, db, price
 from tracker.stores import steam
 from tracker.stores.base import ProductNotFoundError, Store
 
@@ -35,6 +35,11 @@ def database_path() -> Path:
 def get_store() -> Store:
     """Return the store the CLI fetches products from."""
     return steam.SteamStore()
+
+
+def utc_now() -> datetime:
+    """Return current time in UTC."""
+    return datetime.now(UTC)
 
 
 @app.command()
@@ -104,11 +109,37 @@ def add(
 
     announcement = f"{name} was added to your list"
     if target_amount is not None:
-        announcement += f" with target price {format_price(target_amount, 'PLN')}."
+        announcement += (
+            f" with target price {alerts.format_price(target_amount, 'PLN')}."
+        )
     else:
         announcement += "."
 
     typer.echo(announcement)
+
+
+@app.command()
+def check() -> None:
+    """Check the prices of the products in your tracked products list."""
+    db_path = database_path()
+    conn = db.connect(db_path)
+
+    try:
+        products = db.list_games(conn)
+        if not products:
+            typer.echo("The tracked games list is empty.")
+            return
+        result = checker.check_prices(conn, get_store(), utc_now())
+    finally:
+        conn.close()
+
+    names = dict(products)
+    alerts_list = alerts.build_alerts(names, result)
+    if not alerts_list:
+        typer.echo("None of the tracked products have become cheaper.")
+    else:
+        for alert in alerts_list:
+            typer.echo(alert)
 
 
 @app.callback()

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from importlib.metadata import version as get_version
 
 import pytest
@@ -11,15 +12,30 @@ from tracker.stores.base import ProductNotFoundError, Store
 
 runner = CliRunner()
 
+PRICES = {
+    "3058630": PriceInfo(
+        final=11120, initial=13900, discount_percent=20, currency="PLN"
+    ),
+    "3259780": PriceInfo(
+        final=19900, initial=19900, discount_percent=0, currency="PLN"
+    ),
+}
+
+NAMES = {"3058630": "Assetto Corsa EVO", "3259780": "FINAL FANTASY RESONANCE"}
+
 
 class FakeStore(Store):
     def fetch_price(self, product_id: str) -> PriceInfo | None:
-        return None
+        try:
+            return PRICES[product_id]
+        except KeyError:
+            raise ProductNotFoundError(product_id) from None
 
     def fetch_name(self, product_id: str) -> str:
-        if product_id == "3058630":
-            return "Assetto Corsa EVO"
-        raise ProductNotFoundError(product_id)
+        try:
+            return NAMES[product_id]
+        except KeyError:
+            raise ProductNotFoundError(product_id) from None
 
 
 def test_version_prints_package_version():
@@ -165,3 +181,54 @@ def test_add_with_invalid_target(monkeypatch, tmp_path):
     assert result.exit_code == 2
     assert "Invalid price" in result.output
     assert len(games) == 0
+
+
+def test_check_without_games(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+    result = runner.invoke(app, ["check"])
+    assert result.exit_code == 0
+    assert "The tracked games list is empty" in result.stdout
+
+
+def test_check_without_alerts(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    monkeypatch.setattr(cli, "utc_now", lambda: datetime(2026, 12, 11, tzinfo=UTC))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    result = runner.invoke(app, ["check"])
+
+    conn = db.connect(tmp_path / "test.db")
+    lowest_price = db.lowest_price(conn, "3058630")
+    conn.close()
+
+    assert result.exit_code == 0
+    assert lowest_price == 11120
+    assert "None of the tracked products have become cheaper" in result.stdout
+
+
+def test_check_reports_price_below_target(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    monkeypatch.setattr(cli, "utc_now", lambda: datetime(2026, 12, 11, tzinfo=UTC))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.set_target_price(conn, "3058630", 12000)
+    conn.close()
+
+    result = runner.invoke(app, ["check"])
+
+    conn = db.connect(tmp_path / "test.db")
+    lowest_price = db.lowest_price(conn, "3058630")
+    conn.close()
+
+    assert result.exit_code == 0
+    assert lowest_price == 11120
+    assert "Assetto Corsa EVO" in result.stdout
