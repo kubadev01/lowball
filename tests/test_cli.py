@@ -66,16 +66,54 @@ def test_list_without_games(monkeypatch, tmp_path):
 
 def test_list_shows_tracked_games(monkeypatch, tmp_path):
     monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("COLUMNS", "200")
     conn = db.connect(tmp_path / "test.db")
-    db.add_game(conn, "001", "example1")
-    db.add_game(conn, "002", "example2")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.add_game(conn, "3259780", "FINAL FANTASY RESONANCE")
+
+    db.record_price(
+        conn, "3058630", PRICES["3058630"], datetime(2026, 12, 12, tzinfo=UTC)
+    )
+
+    db.record_price(
+        conn, "3259780", PRICES["3259780"], datetime(2026, 12, 12, tzinfo=UTC)
+    )
+
+    db.set_target_price(conn, "3058630", 12990)
+
     conn.close()
+
     result = runner.invoke(app, ["list"])
     assert result.exit_code == 0
-    assert "001" in result.stdout
-    assert "002" in result.stdout
-    assert "example1" in result.stdout
-    assert "example2" in result.stdout
+    assert "App ID" in result.stdout
+    assert "Name" in result.stdout
+    assert "Target" in result.stdout
+    assert "Lowest Price" in result.stdout
+    assert "3058630" in result.stdout
+    assert "3259780" in result.stdout
+    assert "Assetto Corsa EVO" in result.stdout
+    assert "FINAL FANTASY RESONANCE" in result.stdout
+    assert "111.20" in result.stdout
+    assert "199.00" in result.stdout
+    assert "129.90" in result.stdout
+
+
+def test_list_shows_dash_for_missing_values(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    result = runner.invoke(app, ["list"])
+
+    assert result.exit_code == 0
+    assert "3058630" in result.stdout
+    assert "Assetto Corsa EVO" in result.stdout
+    assert "–" in result.stdout
 
 
 def test_database_path_defaults_to_app_dir(monkeypatch, tmp_path):

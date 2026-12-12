@@ -82,3 +82,66 @@ def test_game_without_target_price_target_price_is_none(tmp_path):
     db.add_game(conn, "001", "example1")
     target_price = db.target_price(conn, "001")
     assert target_price is None
+
+
+def test_list_games_overview_empty_db(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    result = db.list_games_overview(conn)
+    assert result == []
+
+
+def test_list_games_overview_game_without_data(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    result = db.list_games_overview(conn)
+    assert result == [("3058630", "Assetto Corsa EVO", None, None)]
+
+
+def test_list_games_overview_returns_target_and_lowest(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.set_target_price(conn, "3058630", 12000)
+
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(final=11120, initial=11120, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(final=13990, initial=13990, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+
+    result = db.list_games_overview(conn)
+    assert len(result) == 1
+    assert result[0][2] == 12000
+    assert result[0][3] == 11120
+
+
+def test_list_games_overview_one_row_per_game(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+
+    db.add_game(conn, "3259780", "FINAL FANTASY RESONANCE")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(final=13900, initial=13900, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(final=11120, initial=11120, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+
+    result = db.list_games_overview(conn)
+    by_id = {row[0]: row for row in result}
+
+    assert len(result) == 2
+    assert by_id["3259780"][3] is None
+    assert by_id["3058630"][3] == 11120

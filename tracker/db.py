@@ -90,3 +90,20 @@ def target_price(conn: sqlite3.Connection, app_id: str) -> int | None:
     if row is None:
         return None
     return row[0]
+
+
+def list_games_overview(
+    conn: sqlite3.Connection,
+) -> list[tuple[str, str, int | None, int | None]]:
+    """Return every tracked game with its target and lowest recorded price."""
+    cursor = conn.execute(
+        """
+            SELECT g.app_id, g.name, g.target_price, MIN(p.final)
+            FROM games g
+            LEFT JOIN prices p ON p.app_id = g.app_id
+            GROUP BY g.app_id, g.name, g.target_price
+            ORDER BY g.name;
+        """
+    )
+
+    return cursor.fetchall()
