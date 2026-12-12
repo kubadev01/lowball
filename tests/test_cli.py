@@ -270,3 +270,108 @@ def test_check_reports_price_below_target(monkeypatch, tmp_path):
     assert result.exit_code == 0
     assert lowest_price == 11120
     assert "Assetto Corsa EVO" in result.stdout
+
+
+def test_target_sets_price(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    result = runner.invoke(app, ["target", "3058630", "129.99"])
+
+    conn = db.connect(tmp_path / "test.db")
+    target_price = db.target_price(conn, "3058630")
+    conn.close()
+
+    assert result.exit_code == 0
+    assert target_price == 12999
+
+
+def test_target_clear_removes_price(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.set_target_price(conn, "3058630", 9999)
+    conn.close()
+
+    result = runner.invoke(app, ["target", "3058630", "--clear"])
+
+    conn = db.connect(tmp_path / "test.db")
+    target_price = db.target_price(conn, "3058630")
+    conn.close()
+
+    assert result.exit_code == 0
+    assert target_price is None
+
+
+def test_target_unknown_game(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    result = runner.invoke(app, ["target", "3058630", "129.99"])
+
+    assert result.exit_code == 1
+    assert "Product 3058630 was not found" in result.stderr
+
+
+def test_target_invalid_price(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    result = runner.invoke(app, ["target", "3058630", "abc"])
+
+    assert result.exit_code == 2
+    assert "Invalid price" in result.stderr
+
+
+def test_target_requires_price_or_clear(monkeypatch, tmp_path):
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    result_1 = runner.invoke(app, ["target", "3058630"])
+    result_2 = runner.invoke(app, ["target", "3058630", "129.99", "--clear"])
+
+    assert result_1.exit_code == 2
+    assert result_2.exit_code == 2
+    assert "--clear" in result_1.output
+    assert "--clear" in result_2.output
+
+
+def test_target_warns_when_already_below(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.record_price(
+        conn, "3058630", PRICES["3058630"], datetime(2026, 12, 12, tzinfo=UTC)
+    )
+    conn.close()
+
+    result = runner.invoke(app, ["target", "3058630", "129.99"])
+
+    conn = db.connect(tmp_path / "test.db")
+    target_price = db.target_price(conn, "3058630")
+    conn.close()
+
+    assert result.exit_code == 0
+    assert "The product price is already below or equal to the target" in result.stdout
+    assert target_price == 12999

@@ -145,3 +145,42 @@ def test_list_games_overview_one_row_per_game(tmp_path):
     assert len(result) == 2
     assert by_id["3259780"][3] is None
     assert by_id["3058630"][3] == 11120
+
+
+def test_set_target_price_unknown_game_returns_false(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    result = db.set_target_price(conn, "3058630", 12000)
+    assert result is False
+
+
+def test_set_target_price_existing_game_returns_true(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    result = db.set_target_price(conn, "1527950", 12000)
+    assert result is True
+
+
+def test_latest_price_is_none_without_records(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    result = db.latest_price(conn, "1527950")
+    assert result is None
+
+
+def test_latest_price_returns_most_recent(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(final=4999, initial=4999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(final=5999, initial=5999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 27, tzinfo=UTC),
+    )
+    result = db.latest_price(conn, "1527950")
+    assert result == 5999
