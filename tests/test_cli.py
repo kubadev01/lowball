@@ -349,8 +349,8 @@ def test_target_requires_price_or_clear(monkeypatch, tmp_path):
 
     assert result_1.exit_code == 2
     assert result_2.exit_code == 2
-    assert "--clear" in result_1.output
-    assert "--clear" in result_2.output
+    assert "Provide a target price" in result_1.output
+    assert "cannot be used together" in result_2.output
 
 
 def test_target_warns_when_already_below(monkeypatch, tmp_path):
