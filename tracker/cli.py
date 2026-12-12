@@ -6,12 +6,16 @@ from importlib.metadata import version as get_version
 from pathlib import Path
 
 import typer
+from rich.console import Console
+from rich.table import Table
 
 from tracker import alerts, checker, db, price
 from tracker.stores import steam
 from tracker.stores.base import ProductNotFoundError, Store
 
 app = typer.Typer(no_args_is_help=True)
+
+MISSING = "–"
 
 
 def get_app_version() -> str:
@@ -54,14 +58,28 @@ def list_products() -> None:
     db_path = database_path()
     conn = db.connect(db_path)
     try:
-        products = db.list_games(conn)
+        products = db.list_games_overview(conn)
     finally:
         conn.close()
     if not products:
         typer.echo("No games tracked yet.")
         return
-    for app_id, name in products:
-        typer.echo(f"{app_id}: {name}")
+
+    table = Table(
+        "App ID", "Name", "Target", "Lowest Price", title="Tracked products list"
+    )
+    for app_id, name, target, lowest_price in products:
+        table.add_row(
+            app_id,
+            name,
+            alerts.format_price(target, "PLN") if target is not None else MISSING,
+            alerts.format_price(lowest_price, "PLN")
+            if lowest_price is not None
+            else MISSING,
+        )
+
+    console = Console()
+    console.print(table)
 
 
 @app.command()
