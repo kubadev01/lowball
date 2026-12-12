@@ -160,6 +160,59 @@ def check() -> None:
             typer.echo(alert)
 
 
+@app.command()
+def target(
+    app_id: str,
+    new_target_price: str | None = typer.Argument(
+        None, help="New target price, e.g. 49.99."
+    ),
+    clear: bool = typer.Option(False, "--clear", help="Remove the target price."),
+) -> None:
+    """Set or clear the target price of a tracked game."""
+
+    if new_target_price is None and not clear:
+        raise typer.BadParameter(
+            message="Provide a target price or use --clear to remove it."
+        )
+
+    if new_target_price is not None and clear:
+        raise typer.BadParameter(
+            message="A target price and --clear cannot be used together."
+        )
+
+    parsed_price = None
+    if not clear:
+        try:
+            parsed_price = price.parse_price(new_target_price)
+        except ValueError:
+            raise typer.BadParameter(
+                "Invalid price format.", param_hint="PRICE"
+            ) from None
+
+    db_path = database_path()
+    conn = db.connect(db_path)
+
+    try:
+        found = db.set_target_price(conn, app_id, parsed_price)
+        latest = db.latest_price(conn, app_id)
+    finally:
+        conn.close()
+
+    if not found:
+        typer.echo(f"Product {app_id} was not found.", err=True)
+        raise typer.Exit(code=1)
+
+    if clear:
+        typer.echo("Product target price has been cleared.")
+        return
+
+    if latest is not None and latest <= parsed_price:
+        typer.echo("The product price is already below or equal to the target.")
+
+    formatted_price = alerts.format_price(parsed_price, "PLN")
+    typer.echo(f"Product target price has been set to {formatted_price}.")
+
+
 @app.callback()
 def main() -> None:
     """Track the prices of products you wish to buy."""

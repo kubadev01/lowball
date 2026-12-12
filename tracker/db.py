@@ -70,9 +70,23 @@ def lowest_price(conn: sqlite3.Connection, app_id: str) -> int | None:
     return price
 
 
-def set_target_price(conn: sqlite3.Connection, app_id: str, price: int | None) -> None:
+def latest_price(conn: sqlite3.Connection, app_id: str) -> int | None:
+    """Return the latest price or None if no price was found."""
+    cursor = conn.execute(
+        "SELECT final FROM prices WHERE app_id = ? ORDER BY checked_at DESC LIMIT 1",
+        (app_id,),
+    )
+    try:
+        (price,) = cursor.fetchone()
+        return price
+    except TypeError:
+        return None
+
+
+def set_target_price(conn: sqlite3.Connection, app_id: str, price: int | None) -> bool:
+    """Set target_price and return True if set successfully or False if failed."""
     with conn:
-        conn.execute(
+        result = conn.execute(
             """
                 UPDATE games
                 SET target_price = ?
@@ -80,6 +94,8 @@ def set_target_price(conn: sqlite3.Connection, app_id: str, price: int | None) -
             """,
             (price, app_id),
         )
+
+        return True if result.rowcount else False
 
 
 def target_price(conn: sqlite3.Connection, app_id: str) -> int | None:
