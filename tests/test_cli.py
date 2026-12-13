@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, datetime
 from importlib.metadata import version as get_version
 
@@ -5,7 +6,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from tracker import cli, db
+from tracker import alerts, cli, db
 from tracker.cli import app, database_path
 from tracker.models import PriceInfo
 from tracker.stores.base import ProductNotFoundError, Store
@@ -22,6 +23,40 @@ PRICES = {
 }
 
 NAMES = {"3058630": "Assetto Corsa EVO", "3259780": "FINAL FANTASY RESONANCE"}
+
+
+def seed_five_prices(conn: sqlite3.Connection):
+    db.add_game(conn, "1527950", "Wartales")
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(19900, 19900, 0, "PLN"),
+        datetime(2026, 11, 22, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18900, 18900, 0, "PLN"),
+        datetime(2026, 11, 23, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18200, 18200, 0, "PLN"),
+        datetime(2026, 11, 24, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18600, 18600, 0, "PLN"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(16600, 16600, 0, "PLN"),
+        datetime(2026, 11, 26, tzinfo=UTC),
+    )
 
 
 class FakeStore(Store):
@@ -375,3 +410,58 @@ def test_target_warns_when_already_below(monkeypatch, tmp_path):
     assert result.exit_code == 0
     assert "The product price is already below or equal to the target" in result.stdout
     assert target_price == 12999
+
+
+def test_history_unknown_game_fails(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    result = runner.invoke(app, ["history", "1527950"])
+    assert result.exit_code == 1
+    assert "was not found" in result.stderr
+
+
+def test_history_game_without_prices(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    conn.close()
+
+    result = runner.invoke(app, ["history", "1527950"])
+    assert result.exit_code == 0
+    assert "No price history" in result.stdout
+
+
+def test_history_shows_three_newest_by_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    conn = db.connect(tmp_path / "test.db")
+    seed_five_prices(conn)
+    conn.close()
+
+    result = runner.invoke(app, ["history", "1527950"])
+    assert result.exit_code == 0
+    assert "Wartales" in result.stdout
+    assert alerts.format_price(16600, "PLN") in result.stdout
+    assert alerts.format_price(18600, "PLN") in result.stdout
+    assert alerts.format_price(18200, "PLN") in result.stdout
+    assert alerts.format_price(18900, "PLN") not in result.stdout
+    assert alerts.format_price(19900, "PLN") not in result.stdout
+
+
+def test_history_all_shows_every_price(monkeypatch, tmp_path):
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    conn = db.connect(tmp_path / "test.db")
+    seed_five_prices(conn)
+    conn.close()
+    result = runner.invoke(app, ["history", "1527950", "--all"])
+    assert result.exit_code == 0
+    assert "Wartales" in result.stdout
+    assert alerts.format_price(16600, "PLN") in result.stdout
+    assert alerts.format_price(18600, "PLN") in result.stdout
+    assert alerts.format_price(18200, "PLN") in result.stdout
+    assert alerts.format_price(18900, "PLN") in result.stdout
+    assert alerts.format_price(19900, "PLN") in result.stdout

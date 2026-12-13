@@ -213,6 +213,41 @@ def target(
     typer.echo(f"Product target price has been set to {formatted_price}.")
 
 
+@app.command()
+def history(
+    app_id: str = typer.Argument(..., help="Steam app ID of the game."),
+    all_: bool = typer.Option(
+        False, "--all", help="Show every recorded price instead of the latest 3."
+    ),
+):
+    """Show the price history of a tracked game."""
+
+    db_path = database_path()
+    conn = db.connect(db_path)
+
+    try:
+        rows = db.price_history(conn, app_id, None if all_ else 3)
+    finally:
+        conn.close()
+
+    if not rows:
+        typer.echo(f"Product {app_id} was not found.", err=True)
+        raise typer.Exit(code=1)
+    elif rows[0][2] is None:
+        typer.echo(f"No price history for {rows[0][1]} yet.")
+        return
+    else:
+        table = Table("Checked at", "Price", title=f"{rows[0][1]} ({rows[0][0]})")
+        for row in rows:
+            table.add_row(
+                datetime.fromisoformat(row[4]).astimezone().strftime("%Y-%m-%d %H:%M"),
+                f"{alerts.format_price(row[2], row[3])}",
+            )
+
+        console = Console()
+        console.print(table)
+
+
 @app.callback()
 def main() -> None:
     """Track the prices of products you wish to buy."""

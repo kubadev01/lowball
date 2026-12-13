@@ -184,3 +184,216 @@ def test_latest_price_returns_most_recent(tmp_path):
     )
     result = db.latest_price(conn, "1527950")
     assert result == 5999
+
+
+def test_price_history_unknown_game_returns_empty_list(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    history = db.price_history(conn, "1527950")
+    assert history == []
+
+
+def test_price_history_game_without_prices(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    history = db.price_history(conn, "1527950")
+    assert history == [("1527950", "Wartales", None, None, None)]
+
+
+def test_price_history_returns_three_newest_by_default(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(19900, 19900, 0, "PLN"),
+        datetime(2026, 11, 22, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18900, 18900, 0, "PLN"),
+        datetime(2026, 11, 23, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18200, 18200, 0, "PLN"),
+        datetime(2026, 11, 24, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18600, 18600, 0, "PLN"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(16600, 16600, 0, "PLN"),
+        datetime(2026, 11, 26, tzinfo=UTC),
+    )
+    history = db.price_history(conn, "1527950")
+    assert history == [
+        (
+            "1527950",
+            "Wartales",
+            16600,
+            "PLN",
+            datetime(2026, 11, 26, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18600,
+            "PLN",
+            datetime(2026, 11, 25, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18200,
+            "PLN",
+            datetime(2026, 11, 24, tzinfo=UTC).isoformat(),
+        ),
+    ]
+
+
+def test_price_history_without_limit_returns_all(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(19900, 19900, 0, "PLN"),
+        datetime(2026, 11, 22, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18900, 18900, 0, "PLN"),
+        datetime(2026, 11, 23, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18200, 18200, 0, "PLN"),
+        datetime(2026, 11, 24, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18600, 18600, 0, "PLN"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(16600, 16600, 0, "PLN"),
+        datetime(2026, 11, 26, tzinfo=UTC),
+    )
+    history = db.price_history(conn, "1527950", None)
+    assert history == [
+        (
+            "1527950",
+            "Wartales",
+            16600,
+            "PLN",
+            datetime(2026, 11, 26, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18600,
+            "PLN",
+            datetime(2026, 11, 25, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18200,
+            "PLN",
+            datetime(2026, 11, 24, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18900,
+            "PLN",
+            datetime(2026, 11, 23, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            19900,
+            "PLN",
+            datetime(2026, 11, 22, tzinfo=UTC).isoformat(),
+        ),
+    ]
+
+
+def test_price_history_only_returns_given_game(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1527950", "Wartales")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(4999, 4999, 0, "PLN"),
+        datetime(2026, 11, 22, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(13000, 13000, 0, "PLN"),
+        datetime(2026, 11, 23, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(18600, 18600, 0, "PLN"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(16600, 16600, 0, "PLN"),
+        datetime(2026, 11, 26, tzinfo=UTC),
+    )
+    history = db.price_history(conn, "1527950")
+    assert history == [
+        (
+            "1527950",
+            "Wartales",
+            16600,
+            "PLN",
+            datetime(2026, 11, 26, tzinfo=UTC).isoformat(),
+        ),
+        (
+            "1527950",
+            "Wartales",
+            18600,
+            "PLN",
+            datetime(2026, 11, 25, tzinfo=UTC).isoformat(),
+        ),
+    ]
+
+
+def test_price_history_row_shape(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.record_price(
+        conn,
+        "3058630",
+        PriceInfo(4999, 4999, 0, "PLN"),
+        datetime(2026, 11, 22, tzinfo=UTC),
+    )
+    history = db.price_history(conn, "3058630")
+    assert history == [
+        (
+            "3058630",
+            "Assetto Corsa EVO",
+            4999,
+            "PLN",
+            datetime(2026, 11, 22, tzinfo=UTC).isoformat(),
+        )
+    ]
