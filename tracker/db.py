@@ -123,3 +123,25 @@ def list_games_overview(
     )
 
     return cursor.fetchall()
+
+
+def price_history(
+    conn: sqlite3.Connection, app_id: str, limit: int | None = 3
+) -> list[tuple[str, str, int | None, str | None, str | None]]:
+    """Return the newest price records of a game, or one empty row
+    if it has no prices.
+    """
+
+    cursor = conn.execute(
+        """
+            SELECT g.app_id, g.name, p.final, p.currency, p.checked_at
+            FROM games g
+            LEFT JOIN prices p ON p.app_id = g.app_id
+            WHERE g.app_id = ?
+            ORDER BY p.checked_at DESC
+            LIMIT ?;
+        """,
+        (app_id, -1 if limit is None else limit),
+    )
+
+    return cursor.fetchall()
