@@ -23,5 +23,8 @@ dist/
 # macOS
 .DS_Store
 
+# Notes
+notes/
+
 # Editor
 .vscode/
