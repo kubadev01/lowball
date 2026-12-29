@@ -412,6 +412,50 @@ def test_target_warns_when_already_below(monkeypatch, tmp_path):
     assert target_price == 12999
 
 
+def test_remove_deletes_game(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    result = runner.invoke(app, ["remove", "3058630"])
+
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+
+    assert result.exit_code == 0
+    assert "Assetto Corsa EVO" in result.stdout
+    assert len(games) == 0
+
+
+def test_remove_unknown_game(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    result = runner.invoke(app, ["remove", "9999999"])
+
+    assert result.exit_code == 1
+    assert "not found" in result.stderr
+
+
+def test_remove_does_not_affect_other_games(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.add_game(conn, "1527950", "Wartales")
+    conn.close()
+
+    runner.invoke(app, ["remove", "3058630"])
+
+    conn = db.connect(tmp_path / "test.db")
+    games = db.list_games(conn)
+    conn.close()
+
+    assert games == [("1527950", "Wartales")]
+
+
 def test_history_unknown_game_fails(monkeypatch, tmp_path):
     monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
 

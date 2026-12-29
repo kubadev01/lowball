@@ -378,6 +378,66 @@ def test_price_history_only_returns_given_game(tmp_path):
     ]
 
 
+def test_remove_game_deletes_game(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1091500", "Cyberpunk 2077")
+    db.remove_game(conn, "1091500")
+    assert db.list_games(conn) == []
+
+
+def test_remove_game_deletes_associated_prices(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1091500", "Cyberpunk 2077")
+    db.record_price(
+        conn,
+        "1091500",
+        PriceInfo(final=5999, initial=5999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1091500",
+        PriceInfo(final=4999, initial=4999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 26, tzinfo=UTC),
+    )
+    db.remove_game(conn, "1091500")
+    assert db.lowest_price(conn, "1091500") is None
+
+
+def test_remove_game_unknown_returns_false(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    result = db.remove_game(conn, "9999999")
+    assert result is False
+
+
+def test_remove_game_existing_returns_true(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1091500", "Cyberpunk 2077")
+    result = db.remove_game(conn, "1091500")
+    assert result is True
+
+
+def test_remove_game_does_not_affect_other_games(tmp_path):
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "1091500", "Cyberpunk 2077")
+    db.add_game(conn, "1527950", "Wartales")
+    db.record_price(
+        conn,
+        "1091500",
+        PriceInfo(final=5999, initial=5999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.record_price(
+        conn,
+        "1527950",
+        PriceInfo(final=4999, initial=4999, discount_percent=0, currency="USD"),
+        datetime(2026, 11, 25, tzinfo=UTC),
+    )
+    db.remove_game(conn, "1091500")
+    assert db.list_games(conn) == [("1527950", "Wartales")]
+    assert db.lowest_price(conn, "1527950") == 4999
+
+
 def test_price_history_row_shape(tmp_path):
     conn = db.connect(tmp_path / "test.db")
     db.add_game(conn, "3058630", "Assetto Corsa EVO")
