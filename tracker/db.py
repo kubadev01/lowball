@@ -38,6 +38,14 @@ def add_game(conn: sqlite3.Connection, app_id: str, name: str) -> None:
         )
 
 
+def remove_game(conn: sqlite3.Connection, app_id: str) -> bool:
+    """Remove a game and its price history. Return True if the game existed."""
+    with conn:
+        conn.execute("DELETE FROM prices WHERE app_id = ?", (app_id,))
+        result = conn.execute("DELETE FROM games WHERE app_id = ?", (app_id,))
+        return result.rowcount > 0
+
+
 def list_games(conn: sqlite3.Connection) -> list[tuple[str, str]]:
     cursor = conn.execute("SELECT app_id, name FROM games ORDER BY name")
     return cursor.fetchall()

@@ -214,6 +214,27 @@ def target(
 
 
 @app.command()
+def remove(
+    app_id: str = typer.Argument(..., help="Steam app ID of the game to remove."),
+) -> None:
+    """Remove a product from the tracked products list."""
+    db_path = database_path()
+    conn = db.connect(db_path)
+
+    try:
+        name = dict(db.list_games(conn)).get(app_id)
+        found = db.remove_game(conn, app_id)
+    finally:
+        conn.close()
+
+    if not found:
+        typer.echo(f"Product {app_id} was not found.", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(f"{name} has been removed from your list.")
+
+
+@app.command()
 def history(
     app_id: str = typer.Argument(..., help="Steam app ID of the game."),
     all_: bool = typer.Option(
