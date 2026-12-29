@@ -139,6 +139,48 @@ def test_fetch_name_asks_for_basic_filter(monkeypatch):
     assert captured["appids"] == "120"
 
 
+def test_default_cc_is_us():
+    store = steam.SteamStore()
+    assert store.cc == "us"
+
+
+def test_fetch_price_sends_configured_cc(monkeypatch):
+    body = {
+        "123": {
+            "success": True,
+            "data": {
+                "price_overview": {
+                    "final": 4999,
+                    "initial": 9999,
+                    "discount_percent": 50,
+                    "currency": "PLN",
+                }
+            },
+        }
+    }
+    captured = {}
+
+    store = steam.SteamStore(country_code="pl")
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body, captured))
+    store.fetch_price("123")
+    assert captured["cc"] == "pl"
+
+
+def test_fetch_name_sends_configured_cc(monkeypatch):
+    body = {
+        "120": {
+            "success": True,
+            "data": {"type": "game", "name": "Devil", "is_free": True},
+        }
+    }
+    captured = {}
+
+    store = steam.SteamStore(country_code="gb")
+    monkeypatch.setattr(steam.httpx, "get", fake_get(200, body, captured))
+    store.fetch_name("120")
+    assert captured["cc"] == "gb"
+
+
 def test_fetch_name_unknown_game_raises(monkeypatch):
     body = {"001": {"success": False}}
 

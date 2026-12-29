@@ -509,3 +509,55 @@ def test_history_all_shows_every_price(monkeypatch, tmp_path):
     assert alerts.format_price(18200, "PLN") in result.stdout
     assert alerts.format_price(18900, "PLN") in result.stdout
     assert alerts.format_price(19900, "PLN") in result.stdout
+
+
+def test_list_uses_configured_currency(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("LOWBALL_CC", "us")
+    monkeypatch.setenv("COLUMNS", "200")
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    db.set_target_price(conn, "3058630", 12990)
+    db.record_price(
+        conn, "3058630", PRICES["3058630"], datetime(2026, 12, 12, tzinfo=UTC)
+    )
+    conn.close()
+
+    result = runner.invoke(app, ["list"])
+    assert result.exit_code == 0
+    assert "USD" in result.stdout
+
+
+def test_add_displays_target_in_configured_currency(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("LOWBALL_CC", "us")
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+
+    result = runner.invoke(
+        app,
+        [
+            "add",
+            "https://store.steampowered.com/app/3058630/Assetto_Corsa_EVO/",
+            "--target",
+            "49.99",
+        ],
+    )
+    assert result.exit_code == 0
+    assert "49.99 USD" in result.stdout
+
+
+def test_target_displays_configured_currency(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("LOWBALL_CC", "us")
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    result = runner.invoke(app, ["target", "3058630", "129.99"])
+    assert result.exit_code == 0
+    assert "129.99 USD" in result.stdout

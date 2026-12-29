@@ -37,10 +37,13 @@ class SteamStore(Store):
     from the public appdetails API.
     """
 
+    def __init__(self, country_code: str = "us"):
+        self.cc = country_code
+
     def fetch_price(self, product_id: str) -> PriceInfo | None:
         response = httpx.get(
             APPDETAILS_URL,
-            params={"appids": product_id, "cc": "pl", "filters": "price_overview"},
+            params={"appids": product_id, "cc": self.cc, "filters": "price_overview"},
             timeout=10.0,
         )
 
@@ -65,7 +68,7 @@ class SteamStore(Store):
     def fetch_name(self, product_id: str) -> str:
         response = httpx.get(
             APPDETAILS_URL,
-            params={"appids": product_id, "cc": "pl", "filters": "basic"},
+            params={"appids": product_id, "cc": self.cc, "filters": "basic"},
             timeout=10.0,
         )
 
