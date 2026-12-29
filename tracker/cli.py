@@ -9,7 +9,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from tracker import alerts, checker, db, price
+from tracker import alerts, checker, config, db, price
 from tracker.stores import steam
 from tracker.stores.base import ProductNotFoundError, Store
 
@@ -38,7 +38,7 @@ def database_path() -> Path:
 
 def get_store() -> Store:
     """Return the store the CLI fetches products from."""
-    return steam.SteamStore()
+    return steam.SteamStore(country_code=config.get_country_code())
 
 
 def utc_now() -> datetime:
@@ -72,8 +72,10 @@ def list_products() -> None:
         table.add_row(
             app_id,
             name,
-            alerts.format_price(target, "PLN") if target is not None else MISSING,
-            alerts.format_price(lowest_price, "PLN")
+            alerts.format_price(target, config.get_currency())
+            if target is not None
+            else MISSING,
+            alerts.format_price(lowest_price, config.get_currency())
             if lowest_price is not None
             else MISSING,
         )
@@ -127,9 +129,8 @@ def add(
 
     announcement = f"{name} was added to your list"
     if target_amount is not None:
-        announcement += (
-            f" with target price {alerts.format_price(target_amount, 'PLN')}."
-        )
+        formatted = alerts.format_price(target_amount, config.get_currency())
+        announcement += f" with target price {formatted}."
     else:
         announcement += "."
 
@@ -209,7 +210,7 @@ def target(
     if latest is not None and latest <= parsed_price:
         typer.echo("The product price is already below or equal to the target.")
 
-    formatted_price = alerts.format_price(parsed_price, "PLN")
+    formatted_price = alerts.format_price(parsed_price, config.get_currency())
     typer.echo(f"Product target price has been set to {formatted_price}.")
 
 
