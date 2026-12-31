@@ -1,4 +1,10 @@
 import os
+import tomllib
+from pathlib import Path
+
+import typer
+
+CONFIG_PATH = Path(typer.get_app_dir("lowball")) / "config.toml"
 
 COUNTRY_CURRENCIES = {
     "ar": "ARS",
@@ -47,8 +53,38 @@ COUNTRY_CURRENCIES = {
 }
 
 
+def load_config() -> dict:
+    try:
+        with open(CONFIG_PATH, "rb") as f:
+            return tomllib.load(f)
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        return {}
+
+
 def get_country_code() -> str:
-    return os.environ.get("LOWBALL_CC", "us").lower()
+    env = os.environ.get("LOWBALL_CC")
+    if env:
+        return env.lower()
+
+    cfg = load_config()
+    if "country_code" in cfg:
+        return str(cfg["country_code"]).lower()
+
+    return "us"
+
+
+def database_path() -> Path:
+    env_db = os.environ.get("LOWBALL_DB")
+    if env_db:
+        return Path(env_db).expanduser()
+
+    cfg = load_config()
+    if "db_path" in cfg:
+        return Path(cfg["db_path"]).expanduser()
+
+    app_dir = Path(typer.get_app_dir("lowball"))
+    app_dir.mkdir(parents=True, exist_ok=True)
+    return app_dir / "lowball.db"
 
 
 def currency_for_country(country_code: str) -> str:
