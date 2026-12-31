@@ -151,6 +151,7 @@ def check() -> None:
     else:
         for alert in alerts_list:
             typer.echo(alert)
+        raise typer.Exit(code=1)
 
 
 @app.command()

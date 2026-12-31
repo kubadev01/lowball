@@ -302,7 +302,7 @@ def test_check_reports_price_below_target(monkeypatch, tmp_path):
     lowest_price = db.lowest_price(conn, "3058630")
     conn.close()
 
-    assert result.exit_code == 0
+    assert result.exit_code == 1
     assert lowest_price == 11120
     assert "Assetto Corsa EVO" in result.stdout
 
