@@ -1,4 +1,3 @@
-import os
 import sqlite3
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
@@ -26,14 +25,7 @@ def get_app_version() -> str:
 
 
 def database_path() -> Path:
-    env_db = os.environ.get("LOWBALL_DB")
-    if env_db:
-        return Path(env_db).expanduser()
-
-    app_dir = Path(typer.get_app_dir("lowball"))
-    final_path = app_dir / "lowball.db"
-    final_path.parent.mkdir(parents=True, exist_ok=True)
-    return final_path
+    return config.database_path()
 
 
 def get_store() -> Store:
