@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as get_version
@@ -15,6 +16,23 @@ from tracker.stores.base import ProductNotFoundError, Store
 app = typer.Typer(no_args_is_help=True)
 
 MISSING = "–"
+
+
+def _run_check() -> list[str] | None:
+    """Run a single price check. Returns None if no games are tracked."""
+    db_path = database_path()
+    conn = db.connect(db_path)
+
+    try:
+        products = db.list_games(conn)
+        if not products:
+            return None
+        result = checker.check_prices(conn, get_store(), utc_now())
+    finally:
+        conn.close()
+
+    names = dict(products)
+    return alerts.build_alerts(names, result)
 
 
 def get_app_version() -> str:
@@ -132,26 +150,47 @@ def add(
 @app.command()
 def check() -> None:
     """Check the prices of the products in your tracked products list."""
-    db_path = database_path()
-    conn = db.connect(db_path)
+    alerts_list = _run_check()
 
-    try:
-        products = db.list_games(conn)
-        if not products:
-            typer.echo("The tracked games list is empty.")
-            return
-        result = checker.check_prices(conn, get_store(), utc_now())
-    finally:
-        conn.close()
-
-    names = dict(products)
-    alerts_list = alerts.build_alerts(names, result)
-    if not alerts_list:
+    if alerts_list is None:
+        typer.echo("The tracked games list is empty.")
+    elif not alerts_list:
         typer.echo("None of the tracked products have become cheaper.")
     else:
         for alert in alerts_list:
             typer.echo(alert)
         raise typer.Exit(code=1)
+
+
+def _validate_interval(value: int) -> int:
+    if value <= 0:
+        raise typer.BadParameter("Interval must be a positive number of seconds.")
+    return value
+
+
+@app.command()
+def watch(
+    interval: int = typer.Option(
+        3600, help="Seconds between checks.", callback=_validate_interval
+    ),
+) -> None:
+    """Periodically check prices. Press Ctrl+C to stop."""
+    alerts_list = _run_check()
+    if alerts_list is None:
+        typer.echo("The tracked games list is empty.")
+        return
+
+    try:
+        while True:
+            if not alerts_list:
+                typer.echo("None of the tracked products have become cheaper.")
+            else:
+                for alert in alerts_list:
+                    typer.echo(alert)
+            time.sleep(interval)
+            alerts_list = _run_check()
+    except KeyboardInterrupt:
+        typer.echo("\nStopped watching.")
 
 
 @app.command()
