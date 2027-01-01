@@ -561,3 +561,72 @@ def test_target_displays_configured_currency(monkeypatch, tmp_path):
     result = runner.invoke(app, ["target", "3058630", "129.99"])
     assert result.exit_code == 0
     assert "129.99 USD" in result.stdout
+
+
+# --- watch command ---
+
+
+def test_watch_loops_and_sleeps(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    monkeypatch.setattr(cli, "utc_now", lambda: datetime(2026, 12, 11, tzinfo=UTC))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    sleep_args = []
+
+    def fake_sleep(seconds):
+        sleep_args.append(seconds)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("tracker.cli.time.sleep", fake_sleep)
+
+    result = runner.invoke(app, ["watch"])
+    assert sleep_args == [3600]
+    assert (
+        "Assetto Corsa EVO" in result.stdout or "None of the tracked" in result.stdout
+    )
+
+
+def test_watch_custom_interval(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(cli, "get_store", lambda: FakeStore())
+    monkeypatch.setattr(cli, "utc_now", lambda: datetime(2026, 12, 11, tzinfo=UTC))
+
+    conn = db.connect(tmp_path / "test.db")
+    db.add_game(conn, "3058630", "Assetto Corsa EVO")
+    conn.close()
+
+    sleep_args = []
+
+    def fake_sleep(seconds):
+        sleep_args.append(seconds)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("tracker.cli.time.sleep", fake_sleep)
+
+    runner.invoke(app, ["watch", "--interval", "120"])
+    assert sleep_args == [120]
+
+
+def test_watch_empty_list(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+    monkeypatch.setattr(
+        cli, "get_store", lambda: pytest.fail("store must not be called")
+    )
+
+    result = runner.invoke(app, ["watch"])
+    assert result.exit_code == 0
+    assert "The tracked games list is empty" in result.stdout
+
+
+def test_watch_invalid_interval(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOWBALL_DB", str(tmp_path / "test.db"))
+
+    result = runner.invoke(app, ["watch", "--interval", "0"])
+    assert result.exit_code != 0
+
+    result = runner.invoke(app, ["watch", "--interval", "-5"])
+    assert result.exit_code != 0
